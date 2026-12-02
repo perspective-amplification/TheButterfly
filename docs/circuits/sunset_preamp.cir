@@ -1,0 +1,88 @@
+* Sunset-style preamp, version 2:
+*   op-amp front end (clean gain) -> Drive pot -> one J201 block (two mu-amp stages + BC847C follower)
+* STATUS: written without access to a SPICE engine; not yet run in ngspice. Model cards are nominal approximations.
+*         Replace J201/BC847C with manufacturer models, and check the B-source syntax against your ngspice version.
+* No transformers in this version (deliberate; see docs/design/README.md).
+*
+* Rails: baseline is 9 V (Vb = 4.5 V). For the 24 V version set VCC=24 and Re=2.2k.
+
+.param VCC=9
+* Re: follower emitter resistor. 1k at 9 V (about 4 mA), 2.2k at 24 V (about 5 mA)
+.param Re=1k
+* Rfb: 22k + feedback pot. 24.2k = about 20 dB, 122k = light feedback, 1Meg or more = nearly open loop
+.param Rfb=122k
+* Ccomp: stage-1 drain to ground; sets bandwidth
+.param Ccomp=47p
+* Drive pot value and wiper position (0 to 1, linear here; a log pot reads lower at the same setting)
+.param Rpot=100k
+.param drive=0.1
+* Test signal peak, volts, and load (amp input; use 2.4k if modelling a transformer load)
+.param Vsig=0.1
+.param Rload=100k
+
+.model J201 NJF(Beta=0.74m Vto=-0.9 Lambda=0.0167 Cgs=4p Cgd=1.5p Is=1e-14)
+.model BC847C NPN(Is=2e-14 Bf=500 Vaf=100 Ikf=0.15 Cje=11p Cjc=3p Tf=0.4n Rb=10)
+
+* Behavioural single-supply op amp: gain 1e5, pole at about 30 Hz, output clamped to the rails, 50 R output
+.subckt opamp p n out vcc
+Bop x 0 V=min(max(1e5*(v(p)-v(n)),0.3),v(vcc)-0.3)
+Rp x y 1k
+Cp y 0 5.3u
+Eo o1 0 y 0 1
+Ro o1 out 50
+.ends
+
+* One J201 block: J1/J2 and J3/J4 are the mu-amp stages (Q1 to Q4 on the schematic), Q5 the follower,
+* global feedback from the follower emitter to the Q1 source
+.subckt jblock in out vcc vb params: Rfb=122k Ccomp=47p Re=1k
+Cin  in  g1 100n
+Rg1  g1  0  1Meg
+J1   d1  g1 s1 J201
+Rs1  s1  0  2.2k
+J2   vcc g2 d1 J201
+Rb2  g2  vb 470k
+Cb1  d1  g2 220n
+Ccmp d1  0  {Ccomp}
+Cc2  d1  g3 100n
+Rg3  g3  0  1Meg
+J3   d3  g3 s3 J201
+Rs3  s3  0  2.2k
+J4   vcc g4 d3 J201
+Rb4  g4  vb 470k
+Cb2  d3  g4 220n
+Q5   vcc d3 e BC847C
+Rem  e   0  {Re}
+Cout e   out 47u
+Cf   e   fb 10u
+Rfbk fb  s1 {Rfb}
+.ends
+
+Vcc  vcc 0 {VCC}
+Vb   vb  0 {VCC/2}
+Vin  in  0 DC 0 AC 1 SIN(0 {Vsig} 1k)
+
+* Front end: non-inverting, gain 1+Rf0/Rg0 = 4 (12 dB), DC gain 1 about Vb
+Ci0  in  p0  1u
+Rb0  p0  vb  1Meg
+XA0  p0  n0  a0 vcc opamp
+Rf0  a0  n0  30k
+Rg0  n0  ng0 10k
+Cg0  ng0 vb  22u
+
+* Drive pot (100k) after a coupling capacitor
+Co0  a0  dtop 2.2u
+Rdt  dtop dw {Rpot*(1-drive)+1}
+Rdb  dw   0   {Rpot*drive+1}
+
+XB   dw out vcc vb jblock params: Rfb={Rfb} Ccomp={Ccomp} Re={Re}
+Rl   out 0 {Rload}
+
+* Run one analysis at a time: uncomment one of the three.
+.op
+*.ac dec 50 10 10Meg
+*.tran 10u 20m
+*
+* Expect at 9 V: drains d1 and d3 about 4.7 to 5.2 V (Vb plus a few tenths of a volt); Q5 emitter about 4 V; block current about 4 to 5 mA.
+* Expect at 24 V: drains about 12.2 to 12.7 V; Q5 emitter about 11.7 V; about 6 mA.
+* For closed-loop gain steps, change Rfb (24.2k, 122k, 1Meg, 100Meg for effectively no feedback) and re-run.
+.end

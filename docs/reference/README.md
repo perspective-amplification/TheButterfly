@@ -1,6 +1,15 @@
 # Reference documents
 
-These third-party documents informed the design. They are not covered by this repository's licence and are excluded by `.gitignore`. Local copies are currently in the repository root; PDFs placed in this folder are ignored too.
+Third-party documents are not covered by this repository's licence and are excluded by `.gitignore`.
+
+## Linked
+
+- Sound On Sound, [Classic Tracks: The Doors, Strange Days](https://www.soundonsound.com/techniques/classic-tracks-doors-strange-days): Bruce Botnick on the recording.
+- Sound On Sound, [Sunset Sound S1P Tutti](https://www.soundonsound.com/node/4909987): states that the input and summing stages of the Sunset Sound consoles were custom designed and have not been published.
+
+## Local copies (belong to The Desk Job)
+
+These files are still in the repository root from the earlier BA283-based design. They are ignored by git and can be removed from here.
 
 | Local file | Document |
 |------------|----------|

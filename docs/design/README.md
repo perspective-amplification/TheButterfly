@@ -1,114 +1,78 @@
 # Design notes
 
-Taken from the pedal board data in `Butterfly.eprj2` on 30 November 2026. References are PCB references. Voltages and gains are calculated from nominal values; nothing here has been simulated or measured.
+Status: experimental. Voltages and gains below are calculated from nominal values or taken from `docs/analysis/loop_model.py`. Nothing has been simulated in SPICE or measured, and no schematic or PCB exists yet.
 
 ## Signal path
 
 ```mermaid
 flowchart LR
-    IN[Input] --> BUF[U6 buffer]
-    BUF --> TX[X1 transformer]
-    BUF --> OPA[U35B gain of 4]
-    TX --> SEL{SW1}
-    OPA --> SEL
-    SEL --> D1[Drive VR6 gang 1] --> A[BA283 stage 1]
-    A --> D2[Drive VR6 gang 2] --> B[BA283 stage 2]
-    B --> EQ[Bass and treble] --> LVL[Level and buffer] --> OUT[Output]
+    IN[Input] --> A0[A0 op amp, gain 4] --> DRV[Drive pot]
+    DRV --> S1[Stage 1: Q1 gain, Q2 load]
+    S1 --> S2[Stage 2: Q3 gain, Q4 load]
+    S2 --> F[Q5 follower] --> OUT[Output]
+    F -. Rf, Cf .-> S1
 ```
 
-## Input
+The op amp provides clean gain. The J201 block is the second, hard-driven preamp, in the manner of the chain Bruce Botnick describes. Two J201 stages give two inversions, so feedback from the follower to Q1's source is negative. A single stage would give positive feedback.
 
-- C52 (1 uF) couples the input, with R4 (1 M) to ground on the connector side. R1 (1 M) biases the buffer to Vref.
-- R3 and C51 (33 k, 220 pF) filter high frequencies, with a corner of about 22 kHz.
-- Both halves of U6 (NE5532) are connected as parallel unity-gain buffers, combined through R84 and R85 (47 R).
+## Circuit
 
-## Transformer and op-amp paths
+![Schematic](../../assets/sunset_preamp.svg)
 
-SW1 chooses what feeds the Drive control:
+The schematic is drawn by `docs/circuits/draw_sunset_preamp.py`, from the values in `docs/circuits/sunset_preamp.cir`. Q1 to Q4 here are J1 to J4 in the netlist.
 
-- **Transformer:** C76 (2.2 uF) drives X1 (Vigortronix VTX-101-002). The primaries are in parallel and the secondaries in series, a nominal step-up of 1:4 (about 12 dB).
-- **Op-amp:** U35B (TL072) takes the signal from the buffer input node, with a gain of 4 set by R108 and R109 (30 k, 10 k). C84 (2.2 uF) couples its output.
+Four J201s (SMT), one BC847C and a single-supply op amp. The baseline supply is 9 V with a buffered 4.5 V mid-rail (Vb). A 24 V version (12 V Vb, from a boost converter as in The Desk Job) is the alternative if 9 V is too restrictive.
 
-The two paths therefore have the same nominal gain, so the comparison is mainly one of character.
+| Block | Parts | Notes |
+|-------|-------|-------|
+| Front end A0 | Op amp, non-inverting, gain 4 (12 dB) | Rf0 30 k, Rg0 10 k, Cg0 22 uF to Vb; 1 uF input capacitor, 1 M to Vb |
+| Drive | 100 k pot after a 2.2 uF capacitor | Attenuates into the J201 block, which clips at about 30 mV with no feedback |
+| Stage 1 | Q1 gain device, Q2 bootstrapped load | Rs1 2.2 k unbypassed; Q2 gate 470 k to Vb, 220 nF from gate to source |
+| Stage 2 | Q3 gain device, Q4 bootstrapped load | Same values; coupled by 100 nF into a 1 M gate leak |
+| Follower | Q5 BC847C | Base direct from Q3 drain; emitter resistor 1 k at 9 V (about 4 mA) or 2.2 k at 24 V (about 5 mA); 47 uF output capacitor |
+| Feedback | Rf and 10 uF from Q5 emitter to Q1 source | 22 k plus a 1 M pot: about 20 dB at minimum, nearly open loop at maximum |
+| Bandwidth | 47 to 100 pF from Q1 drain to ground | Mainly limits bandwidth |
+| Block input | 100 nF, 1 M gate leak | Block output load is the amp input (100 k modelled) |
 
-## Gain stages
+Transformers are deliberately left out of this version. See [Decisions](#decisions).
 
-Each stage is a three-transistor (BC847C) circuit built as a reuse block from the project's BA283 schematic.
+## Expected behaviour
 
-- VR6 is a dual pot. One gang sits ahead of each stage, with R86 and R61 (2.2 k) between the bottom of each gang and ground.
-- R18 (15 k, stage 1) and R19 (18 k, stage 2) connect each block's FB port to its input port.
-- C6 (stage 2 output) feeds the tone section, with R104 (1 M) to ground.
+DC, from a square-law J201 model over Idss 0.3 to 1.0 mA and Vp -0.5 to -1.4 V:
 
-### Reference mapping
+- Each stage drain sits at Vb plus a few tenths of a volt: 12.2 to 12.7 V at 24 V, and about 4.7 to 5.2 V at 9 V (estimate). Each J201 carries roughly 0.1 to 0.3 mA.
+- Total supply current is about 6 mA at 24 V and about 4 to 5 mA at 9 V (estimate), excluding the op amp.
+- Open-loop gain of the J201 block is about 80 to 300 (typically about 200, or 46 dB).
+- Maximum output swing is about ±6 V at 24 V and about ±2 V at 9 V (estimates).
 
-References below are for the BA283 schematic and the matching part in each block on the pedal board.
+AC, from `docs/analysis/loop_model.py`, which models the J201 block at its 24 V operating point (nodal model; J201 Cgs 4 pF, Cgd 1.5 pF, rds 100 k; no op amp, transformers or wiring capacitance; not re-run for 9 V):
 
-| BA283 schematic | Stage 1 | Stage 2 |
-|-----------------|---------|---------|
-| Q5, Q6, Q7 | Q5, Q6, Q7 | Q1, Q2, Q3 |
-| C34 to C39 | C34 to C39 | C1 to C6 |
-| C40 to C43 | C40 to C43 | C7 to C10 |
-| R59, R60 | R59, R60 | R6, R7 |
-| R61, R62 | R2, R62 | R8, R9 |
-| R64, R65, R66 | R64, R65, R66 | R10, R11, R12 |
-| R67, R68, R69 | R67, R68, R69 | R15, R16, R17 |
-| R70 | R5 | R20 |
-| R71, R72 | R71, R72 | R21, R22 |
+| Rf | Closed-loop gain at 1 kHz | Loop gain at 1 kHz | Phase margin (47 pF) |
+|----|---------------------------|--------------------|----------------------|
+| 24.2 k | 20 to 21 dB | 18 to 32 dB | 100 to 109 degrees |
+| 122 k | 30.5 to 34 dB | 4 to 19 dB | 107 to 130 degrees |
 
-R61 on the pedal board is the 2.2 k Drive resistor, not the BA283 schematic's 3.3 k R61.
+- Phase margin is comfortable in this idealised model. Real parasitics and any transformer will reduce it, so check with a square wave.
+- With no compensation capacitor the closed-loop bandwidth is above 1 MHz, which is too wide for an audio pedal. 47 to 100 pF brings the 24.2 k case to roughly 300 kHz to 1.2 MHz and the high-gain case to 70 to 320 kHz.
+- Closed-loop gain varies by only about 1 to 3 dB across the J201 spread, which is the main benefit of the feedback.
+- At maximum Rf and the weakest J201 corner, loop gain at 1 kHz falls to about 4 dB, so feedback is shallow there.
 
-## Tone and output
+## Decisions
 
-- C82 (47 nF) and R97 (100 k) feed U33B, a unity-gain inverting stage.
-- U28B (NE5532) is an active bass and treble control. VR2 (bass) works with R92-R94 (22 k) and C77 (22 nF); VR4 (treble) with R95, R96 (10 k) and C78 (2.2 nF).
-- A link on H1 adds C80 (2.2 nF) across C78. A link on H2 adds C81 (22 nF) across C77. Each lowers the frequencies at which that control acts.
-- VR5 (level) feeds U28A, a unity-gain buffer. C53 (1 uF) and R14 (100 R) couple the output, with R13 (1 M) to ground.
-
-## Switching
-
-U26 is a five-pin header: 1 effect input, 2 and 4 ground, 3 LED return, 5 effect output. The LED (U11) is fed from 9 V through R46 (5.1 k).
-
-## Power supply
-
-- DC1 supplies the +9V net. U31 (10 uH), U34 (AP3012 boost converter), D2 (1N5819) and U32 (10 uH, output filter) generate the main rail, labelled +24V.
-- R101 (220 R) with C17 (470 uF) and C63 (100 nF) filters the supply to the gain stages.
-- R99 and R100 (12 k) halve the main rail; U33A buffers this as Vref.
-
-### Supply voltage selection
-
-The second pole of SW1 changes the lower leg of the feedback divider. With R91 = 220 k, R103 = 1 M, R102 = 12 k, R89 = 20 k trimmer and a 1.25 V reference ([AP3012 data](https://diodes.com/part/view/AP3012)):
-
-| Setting | Main rail |
-|---------|-----------|
-| Full | about 24.4 V |
-| Reduced, R89 at maximum | about 10.1 V |
-
-R89 sets the reduced voltage anywhere between these. Vref follows at half the rail. The AP3012 is rated for inputs up to 16 V, so the pedal is not suitable for an 18 V supply.
-
-### SW1 positions
-
-Inferred from contact numbering, assuming position n joins contacts n and n+4. Confirm against the switch datasheet or with a meter.
-
-| Position | Input path | Supply |
-|----------|------------|--------|
-| 1 | Op-amp | Full |
-| 2 | Op-amp | Reduced |
-| 3 | Transformer | Full |
-| 4 | Transformer | Reduced |
-
-## Open issues
-
-- **C83 voltage rating:** C83 (CL10A226MQ8NRNC, 22 uF, [6.3 V](https://jlcpcb.com/partdetail/CL10A226MQ8NRNC/C59461)) is across R100, which carries half the main rail: about 12 V at full supply. Fit a part rated at 25 V or more, checking capacitance under DC bias.
-- **Unused op-amp:** U35A has both inputs at Vref and its output unconnected, leaving it open loop. Linking pin 1 to pin 2 would make it a stable follower.
-- **Drive pot value:** the VR6 instance is marked B50K, but its library device says B100K. Confirm which is intended.
-- **Reverse polarity:** no protection was found between DC1 and the +9V net.
+- **One J201 block, not two.** Botnick's chain is described as one preamp feeding another, with the second driven hard. The op-amp front end plays the first and the J201 block plays the second.
+- **No transformers in the first version.** Possibly four were in play in the original chain, they are awkward to fit in a pedal, and the J201 stages already give soft clipping. Add one input and one output transformer only if the pedal sounds too clean. A saturating SMT inductor was considered as a substitute and dropped as hard work for probably little benefit.
+- **9 V baseline.** It avoids a boost converter and its switching noise, at the cost of about 9 dB less output swing, which matters little for an overdrive stage.
+- **Not included:** an "extra resistor" added when cascading the stages, recalled from memory. The Sound On Sound article does not mention one, and no source has been found.
 
 ## Known differences
 
-No documentation schematic exists yet.
+The schematic was drawn by a script from the netlist values and has not been checked against a netlist export. Treat the netlist as the source if they differ.
 
-## To confirm
+## Open questions
 
-- Pot values for VR2, VR4 and VR5 (the library device says B100K).
-- Control names against `Legend.dxf`.
-- Schematic sheets against the PCB: these notes follow the PCB net data, and a full net-by-net comparison has not been made.
+- Run the netlist with proper J201 and BC847C models and compare the bias points with the figures above.
+- Measure the real Idss of the J201 parts (the SMT MMBFJ201 spread is wide).
+- Clipping behaviour and harmonic content, which the AC model does not cover.
+- Feedback: with little or no feedback the block's gain varies by about ±5 dB between parts, so the Drive setting will not repeat exactly between builds. Settle by ear how much feedback to keep.
+- Total gain: an op amp gain of 4 is a starting value, not a measured choice.
+- Control set, enclosure and PCB: not yet decided.

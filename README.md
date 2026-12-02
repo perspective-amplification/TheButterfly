@@ -1,41 +1,30 @@
 # Scream of the Butterfly
 
-An open-hardware guitar pedal from Perspective Amplification: a take on Robby Krieger's guitar sound on The Doors' "When the Music's Over". Two cascaded discrete gain stages adapted from the Neve BA283 amplifier board are followed by a bass, treble and level section.
+An open-hardware guitar pedal from Perspective Amplification: a take on Robby Krieger's guitar sound on The Doors' "When the Music's Over".
 
-Engineer Bruce Botnick [has described](https://www.soundonsound.com/techniques/classic-tracks-doors-strange-days) getting distortion on that track by feeding one console preamp into another and turning up the second stage's drive. The pair of stages here, with a ganged Drive control, follows that idea in solid-state form.
+Engineer Bruce Botnick [has described](https://www.soundonsound.com/techniques/classic-tracks-doors-strange-days) getting distortion on that track by feeding one console preamp into another and turning up the second stage's drive. This design explores that sound in two steps: an op-amp stage for clean gain, then a hard-driven class A J201 preamp, in the manner of a studio tube preamp, with two JFET gain stages, a low-impedance follower and adjustable negative feedback. There are no transformers in the first version.
 
-> **Status: work in progress.** Documentation schematics are still to be drawn.
+> **Status: experimental.** Nothing here is built or measured. The netlist has not been run in SPICE, and the AC model is a hand-built small-signal approximation. See the [design notes](docs/design/README.md).
 >
-> **Check before building:** C83 is under-rated in the current design. See [Open issues](docs/design/README.md#open-issues).
+> **This is not a reconstruction of the Sunset Sound Studio 1 preamp.** The input and summing stages of those consoles were custom designed and have never been published. The topology follows the general tube-preamp pattern only.
 
-## Controls
+## Earlier design
 
-Names describe function and may not match the enclosure legend.
-
-| Control | PCB ref | Function |
-|---------|---------|----------|
-| Drive   | VR6 (dual) | Level into both gain stages |
-| Mode    | SW1 (2-pole, 4-way) | Selects transformer or op-amp input path, and full or reduced supply voltage |
-| Bass    | VR2 | Low-frequency cut and boost |
-| Treble  | VR4 | High-frequency cut and boost |
-| Level   | VR5 | Output level |
-| Supply trim | R89 (on board) | Sets the reduced supply voltage |
-| Jumpers | H1, H2 (on board) | Add capacitance to the treble (H1) and bass (H2) networks |
+The BA283-based pedal that this repository previously described is now The Desk Job, in its own repository. It is a good sound in its own right but is not a close match to the tone on the recording.
 
 ## Repository layout
 
 | Path | Contents |
 |------|----------|
-| `Butterfly.eprj2` | EasyEDA Pro project: the pedal board and a standalone BA283 board |
-| `Legend.dxf` | Enclosure legend artwork |
-| `docs/circuits/` | Source files for the documentation schematics (to come) |
+| `docs/circuits/` | Source files for the circuits: the [SPICE netlist](docs/circuits/sunset_preamp.cir) (untested) and the script that draws the schematic |
+| `docs/analysis/` | [AC stability model](docs/analysis/loop_model.py) (Python) |
 | `docs/design/` | [Design notes](docs/design/README.md) |
 | `docs/reference/` | [Third-party reference documents](docs/reference/README.md) (not included) |
-| `assets/` | Exported schematics, plots and photos (to come) |
+| `assets/` | Exported schematics, plots and photos: [schematic](assets/sunset_preamp.svg) |
 
 ## Trademarks
 
-Neve is a trademark of its owner. This project is not affiliated with or endorsed by AMS Neve, The Doors or Robby Krieger.
+Sunset Sound is a trademark of its owner. This project is not affiliated with or endorsed by Sunset Sound, The Doors or Robby Krieger.
 
 ## Licence
 
